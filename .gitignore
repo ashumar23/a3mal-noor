@@ -1,0 +1,7 @@
+.gradle/
+build/
+app/build/
+app/a3mal.jks
+local.properties
+*.iml
+.idea/
