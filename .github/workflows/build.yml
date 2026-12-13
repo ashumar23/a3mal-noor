@@ -1,0 +1,64 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > app/a3mal.jks
+          else keytool -genkeypair -keystore app/a3mal.jks -storepass a3malnoor -keypass a3malnoor -alias a3mal -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=A3mal Noor"; fi
+
+      - name: Build release APK
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon 2>&1 | tee build.log
+
+      - name: Save build log on failure
+        if: failure()
+        run: |
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout -B build-log
+          tail -n 200 build.log > build-error.txt || echo "no log" > build-error.txt
+          git add -f build-error.txt
+          git commit -m "build log"
+          git push -f origin build-log
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk A3mal-Noor.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: A3mal-Noor-apk
+          path: A3mal-Noor.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          make_latest: true
+          name: أعمال أشهر النور — نسخة ${{ github.run_number }}
+          body: نزّل ملف A3mal-Noor.apk وثبّته على تلفون الأندرويد.
+          files: A3mal-Noor.apk
